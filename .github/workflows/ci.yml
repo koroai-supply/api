@@ -7,24 +7,39 @@ on:
 permissions:
   contents: read
 jobs:
+  gitleaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 全履歴の秘密情報を検査
+        run: bash .github/scripts/gitleaks.sh
+
   contract:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.13"
       - run: pip install openapi-spec-validator==0.7.2
       - run: python -m openapi_spec_validator openapi.yaml
       - run: git diff --check 4b825dc642cb6eb9a060e54bf8d69288fbee4904 HEAD
   required-ci:
-    needs: [contract]
+    needs: [gitleaks, contract]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - env:
           IS_DRAFT: ${{ github.event.pull_request.draft || false }}
+          GITLEAKS_RESULT: ${{ needs.gitleaks.result }}
           RESULT: ${{ needs.contract.result }}
         run: |
           test "$IS_DRAFT" = "false"
+          test "$GITLEAKS_RESULT" = "success"
           test "$RESULT" = "success"
